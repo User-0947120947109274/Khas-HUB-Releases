@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V227_5
+    KHASTIFY'S UNIVERSAL HUB V227_6
 
     NEW:
     - Favorites category
@@ -3148,7 +3148,7 @@ end
 
 local PopupTopoContexts = {}
 local function AddPopupTopography(panel, maxSegments)
-    return nil -- V227_5: flat, clean popup backgrounds
+    return nil -- V227_6: flat, clean popup backgrounds
     --[[
     local context = {
         Spacing = Topo.Spacing,
@@ -3213,7 +3213,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v227_5", 11, C.muted
+    Sidebar, "universal hub v227_6", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3272,7 +3272,7 @@ end
 
 -- Profile and other popup buttons are sometimes created by separate
 -- constructors. Normalize them after their final styling has been applied.
--- V227_5: no periodic restyling of buttons. It caused visible color flashes
+-- V227_6: no periodic restyling of buttons. It caused visible color flashes
 -- whenever a player profile or accessory card was expanded.
 
 
@@ -3792,7 +3792,7 @@ function H.AddKeybindButton(card, name, y)
     return button
 end
 
--- V227_5: consistent, theme-aware command switches. No extra top-level locals.
+-- V227_6: consistent, theme-aware command switches. No extra top-level locals.
 H.CommandSwitches = {}
 H.CommandToggleStates = {}
 function H.AddCommandSwitch(card, name, isOn, execute)
@@ -4469,6 +4469,10 @@ function H.StopRadar()
     r.running=false
     if r.connection then r.connection:Disconnect();r.connection=nil end
     if r.wheelConnection then r.wheelConnection:Disconnect();r.wheelConnection=nil end
+    -- Release the high-priority wheel binding when the radar closes.
+    pcall(function()
+        game:GetService("ContextActionService"):UnbindAction("KHASTIFY_RadarWheelCapture")
+    end)
     if r.gui then r.gui:Destroy();r.gui=nil end
     r.frame=nil
     r.surface=nil
@@ -4566,7 +4570,7 @@ function H.StartRadar()
     r.running=true
     local token=r.generation
     r.gui=H.Create("ScreenGui",{Name="KHASTIFY_Radar",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=900},Parent)
-    r.frame=H.Create("Frame",{BackgroundTransparency=.27,BorderSizePixel=0,ClipsDescendants=true},r.gui)
+    r.frame=H.Create("Frame",{BackgroundTransparency=.27,BorderSizePixel=0,ClipsDescendants=true,Active=true},r.gui)
     r.outerCorner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.frame)
     r.border=H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=.12},r.frame)
     r.surface=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=.48,BorderSizePixel=0,ClipsDescendants=true},r.frame)
@@ -4593,6 +4597,28 @@ function H.StartRadar()
     H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.center)
     H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.2},r.center)
     H.RadarAppearance()
+    -- Intercept wheel input BEFORE Roblox's default camera zoom action.
+    -- UIS.InputChanged alone can read the wheel, but cannot consume it.
+    -- Passing input outside the radar preserves normal camera zoom.
+    pcall(function()
+        game:GetService("ContextActionService"):BindActionAtPriority(
+            "KHASTIFY_RadarWheelCapture",
+            function(_, inputState, input)
+                if not r.running or r.generation~=token
+                    or not r.frame or not r.frame.Parent then
+                    return Enum.ContextActionResult.Pass
+                end
+                local mouse=UIS:GetMouseLocation()
+                local pos,sz=r.frame.AbsolutePosition,r.frame.AbsoluteSize
+                if mouse.X>=pos.X and mouse.X<=pos.X+sz.X
+                    and mouse.Y>=pos.Y and mouse.Y<=pos.Y+sz.Y then
+                    return Enum.ContextActionResult.Sink
+                end
+                return Enum.ContextActionResult.Pass
+            end,
+            false, 10000, Enum.UserInputType.MouseWheel
+        )
+    end)
     -- Mouse wheel zooms the radar world range, never its pixel size.
     -- Only capture scrolling when the pointer is directly over the radar.
     r.wheelConnection=UIS.InputChanged:Connect(function(input, gameProcessed)
@@ -4648,7 +4674,7 @@ function H.RadarFeature()
     H.AddCommandSwitch(card,"Radar",function() return State.map==true end,Execute)
     local arrow=H.Create("TextButton",{Position=UDim2.new(1,-207,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local panel=H.Create("Frame",{Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
-    -- V227_5: slider first, shape controls below. No slider caption.
+    -- V227_6: slider first, shape controls below. No slider caption.
     local sizeInput=H.Create("TextBox",{
         Position=UDim2.new(1,-148,0,2),Size=UDim2.fromOffset(67,27),
         BackgroundColor3=C.bg,Text=tostring(State.mapSize),TextColor3=C.text,
@@ -9194,7 +9220,7 @@ H.SettingsGeneral = function()
             false, "GTA VI Cinematic")
     end
 
-    -- V227_5: explicit typed menu-key popup, matching LARP's Add dialog.
+    -- V227_6: explicit typed menu-key popup, matching LARP's Add dialog.
     function H.OpenMenuKeyPopup()
         if H.MenuKeyPopup then H.MenuKeyPopup:Destroy() end
         local overlay=H.Create("Frame",{Size=UDim2.fromScale(1,1),
