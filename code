@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V224
+    KHASTIFY'S UNIVERSAL HUB V224_1
 
     NEW:
     - Favorites category
@@ -3189,7 +3189,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v224", 11, C.muted
+    Sidebar, "universal hub v224_1", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4946,7 +4946,7 @@ do
     end
 end
 
--- V224 profile actions. These are local-character interactions; whether other
+-- V224_1 profile actions. These are local-character interactions; whether other
 -- clients see them depends on the game's replication and character setup.
 local HeadsitState = {active = false, token = 0}
 function H.StopHeadsit()
@@ -5008,7 +5008,7 @@ function H.ToggleHeadsit(player)
 end
 
 
--- V224 Backpack: follow the selected player's back, facing away.
+-- V224_1 Backpack: follow the selected player's back, facing away.
 local BackpackState = {active = false, token = 0}
 function H.StopBackpack()
     local state = BackpackState
@@ -5054,9 +5054,9 @@ function H.ToggleBackpack(player)
             H.StopBackpack()
             return
         end
-        -- Positive local Z is behind the target. Match their facing direction,
-        -- so the wearer is on the back and looks away from the target.
-        root.CFrame = targetRoot.CFrame * CFrame.new(0, 0.25, 1.1)
+        -- Positive local Z is behind the target. Rotate 180 degrees so
+        -- the backpack rider faces opposite the target.
+        root.CFrame = targetRoot.CFrame * CFrame.new(0, 0.25, 1.1) * CFrame.Angles(0, math.pi, 0)
         root.AssemblyLinearVelocity = targetRoot.AssemblyLinearVelocity
         hum.Sit = true
     end
