@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V225_1
+    KHASTIFY'S UNIVERSAL HUB V225_2
 
     NEW:
     - Favorites category
@@ -3193,7 +3193,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v225_1", 11, C.muted
+    Sidebar, "universal hub v225_2", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4375,44 +4375,55 @@ function H.ESPFeature(name, key, setter)
 end
 
 --==================================================
--- V225_1 MAP: local overhead terrain sampler, 125-stud radius
+-- V225_2 MAP: high-resolution incremental overhead sampler
 --==================================================
-H.MapRuntime = {gui=nil, tiles={}, dots={}, running=false, generation=0}
-H.MapPalette = {
-    [Enum.Material.Grass]=Color3.fromRGB(67,119,65),
-    [Enum.Material.LeafyGrass]=Color3.fromRGB(58,112,58),
-    [Enum.Material.Ground]=Color3.fromRGB(104,96,73),
-    [Enum.Material.Mud]=Color3.fromRGB(83,72,57),
-    [Enum.Material.Sand]=Color3.fromRGB(211,193,131),
-    [Enum.Material.Snow]=Color3.fromRGB(228,237,236),
-    [Enum.Material.Ice]=Color3.fromRGB(157,206,224),
-    [Enum.Material.Rock]=Color3.fromRGB(112,115,118),
-    [Enum.Material.Slate]=Color3.fromRGB(102,106,114),
-    [Enum.Material.Concrete]=Color3.fromRGB(151,151,147),
-    [Enum.Material.Wood]=Color3.fromRGB(135,104,71),
-    [Enum.Material.WoodPlanks]=Color3.fromRGB(148,113,76),
-    [Enum.Material.Water]=Color3.fromRGB(51,115,178),
-    [Enum.Material.Brick]=Color3.fromRGB(158,97,82),
-    [Enum.Material.Cobblestone]=Color3.fromRGB(116,113,109),
-    [Enum.Material.Metal]=Color3.fromRGB(135,143,151),
-    [Enum.Material.Fabric]=Color3.fromRGB(127,116,135),
-}
-H.MAP_CELLS=19
+H.MapRuntime = {gui=nil, tiles={}, portraits={}, running=false, generation=0}
+H.MAP_CELLS=48
 H.MAP_RADIUS=125
+H.MapPalette={
+    [Enum.Material.Grass]=Color3.fromRGB(65,116,64),
+    [Enum.Material.LeafyGrass]=Color3.fromRGB(53,105,52),
+    [Enum.Material.Ground]=Color3.fromRGB(107,94,73),
+    [Enum.Material.Mud]=Color3.fromRGB(82,73,60),
+    [Enum.Material.Sand]=Color3.fromRGB(210,194,137),
+    [Enum.Material.Snow]=Color3.fromRGB(231,237,239),
+    [Enum.Material.Ice]=Color3.fromRGB(159,203,221),
+    [Enum.Material.Rock]=Color3.fromRGB(115,118,123),
+    [Enum.Material.Slate]=Color3.fromRGB(105,110,119),
+    [Enum.Material.Concrete]=Color3.fromRGB(149,150,149),
+    [Enum.Material.Wood]=Color3.fromRGB(135,104,72),
+    [Enum.Material.WoodPlanks]=Color3.fromRGB(145,113,77),
+    [Enum.Material.Water]=Color3.fromRGB(48,115,177),
+    [Enum.Material.Brick]=Color3.fromRGB(161,95,79),
+    [Enum.Material.Cobblestone]=Color3.fromRGB(115,112,109),
+    [Enum.Material.Metal]=Color3.fromRGB(133,143,152),
+}
 function H.MapTint(hit)
-    if not hit then return Color3.fromRGB(42,48,55) end
-    local base=H.MapPalette[hit.Material] or (hit.Instance and hit.Instance.Color) or Color3.fromRGB(110,112,112)
-    if hit.Material==Enum.Material.Water then return base end
-    local shade=math.clamp(0.76+hit.Normal.Y*0.22,0.48,1)
-    return Color3.new(base.R*shade,base.G*shade,base.B*shade)
+    if not hit then return Color3.fromRGB(35,40,47) end
+    local obj=hit.Instance
+    local base=(obj and obj:IsA("BasePart") and obj.Color) or H.MapPalette[hit.Material] or Color3.fromRGB(110,113,115)
+    if obj and obj:IsA("Terrain") then base=H.MapPalette[hit.Material] or base end
+    local height=math.clamp((hit.Position.Y+30)/200,0,1)
+    local shade=math.clamp(.75+.2*hit.Normal.Y+.13*height,.5,1.1)
+    return Color3.new(math.clamp(base.R*shade,0,1),math.clamp(base.G*shade,0,1),math.clamp(base.B*shade,0,1))
+end
+function H.MapInside(x,y)
+    if State.mapShape=="Circle" then
+        return x*x+y*y<=.25
+    end
+    -- Rounded-square mask with 8% corner radius.
+    local ax,ay=math.abs(x),math.abs(y)
+    local dx=math.max(ax-.42,0)
+    local dy=math.max(ay-.42,0)
+    return ax<=.5 and ay<=.5 and dx*dx+dy*dy<=.08*.08
 end
 function H.StopMap()
     local m=H.MapRuntime
     m.generation+=1
     m.running=false
-    if m.gui then m.gui:Destroy(); m.gui=nil end
+    if m.gui then m.gui:Destroy();m.gui=nil end
     table.clear(m.tiles)
-    table.clear(m.dots)
+    table.clear(m.portraits)
     State.map=false
 end
 function H.MapAppearance()
@@ -4422,8 +4433,69 @@ function H.MapAppearance()
     m.frame.Size=UDim2.fromOffset(size,size)
     m.frame.Position=UDim2.new(1,-(size+18),0,18)
     local circle=State.mapShape=="Circle"
-    m.corner.CornerRadius=UDim.new(circle and 0.5 or 0, circle and 0 or 17)
-    m.clipCorner.CornerRadius=UDim.new(circle and 0.5 or 0,circle and 0 or 15)
+    m.corner.CornerRadius=UDim.new(0,circle and math.floor(size/2) or 17)
+    m.clipCorner.CornerRadius=UDim.new(0,circle and math.floor((size-8)/2) or 15)
+    for row=1,H.MAP_CELLS do
+        for col=1,H.MAP_CELLS do
+            local tile=m.tiles[row] and m.tiles[row][col]
+            if tile then
+                local x=(col-.5)/H.MAP_CELLS-.5
+                local y=(row-.5)/H.MAP_CELLS-.5
+                tile.Visible=H.MapInside(x,y)
+            end
+        end
+    end
+    for _,icon in pairs(m.portraits) do
+        local x=icon.Position.X.Scale-.5
+        local y=icon.Position.Y.Scale-.5
+        icon.Visible=H.MapInside(x,y)
+    end
+end
+function H.MapPlayers()
+    local m=H.MapRuntime
+    if not m.gui then return end
+    local char=LP.Character
+    local root=char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local look=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or root.CFrame.LookVector
+    local yaw=math.atan2(-look.X,-look.Z)
+    local cs,sn=math.cos(yaw),math.sin(yaw)
+    local seen={}
+    for _,player in ipairs(Players:GetPlayers()) do
+        if player~=LP then
+            local target=player.Character
+            local their=target and target:FindFirstChild("HumanoidRootPart")
+            local hum=target and target:FindFirstChildOfClass("Humanoid")
+            if their and hum and hum.Health>0 then
+                local rel=their.Position-root.Position
+                local dx=rel.X*cs+rel.Z*sn
+                local dz=-rel.X*sn+rel.Z*cs
+                local x,y=dx/(H.MAP_RADIUS*2),dz/(H.MAP_RADIUS*2)
+                if math.abs(dx)<=H.MAP_RADIUS and math.abs(dz)<=H.MAP_RADIUS and H.MapInside(x,y) then
+                    local icon=m.portraits[player]
+                    if not icon then
+                        icon=H.Create("ImageLabel",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(22,22),BackgroundColor3=Color3.fromRGB(26,22,38),BorderSizePixel=0,ZIndex=9},m.iconLayer)
+                        H.Create("UICorner",{CornerRadius=UDim.new(1,0)},icon)
+                        H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.3},icon)
+                        m.portraits[player]=icon
+                        local generation=m.generation
+                        task.spawn(function()
+                            local ok,url=pcall(function()
+                                return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+                            end)
+                            if ok and m.generation==generation and icon.Parent then icon.Image=url end
+                        end)
+                    end
+                    icon.Position=UDim2.fromScale(.5+x,.5+y)
+                    icon.Visible=true
+                    seen[player]=true
+                end
+            end
+        end
+    end
+    for player,icon in pairs(m.portraits) do
+        if not seen[player] then icon:Destroy();m.portraits[player]=nil end
+    end
 end
 function H.StartMap()
     H.StopMap()
@@ -4435,80 +4507,63 @@ function H.StartMap()
     m.gui=gui
     local frame=H.Create("Frame",{BackgroundColor3=C.bg,BorderSizePixel=0,ClipsDescendants=true},gui)
     m.frame=frame
-    m.corner=H.Create("UICorner",{CornerRadius=UDim.new(0.5,0)},frame)
-    H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=0.15},frame)
-    local clip=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundColor3=Color3.fromRGB(39,53,47),BorderSizePixel=0,ClipsDescendants=true},frame)
-    m.clipCorner=H.Create("UICorner",{CornerRadius=UDim.new(0.5,0)},clip)
-    H.MapAppearance()
-    local world=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1},clip)
-    local cellSize=1/H.MAP_CELLS
+    m.corner=H.Create("UICorner",{CornerRadius=UDim.new(0,17)},frame)
+    H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=.15},frame)
+    local clip=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundColor3=Color3.fromRGB(35,40,47),BorderSizePixel=0,ClipsDescendants=true},frame)
+    m.clipCorner=H.Create("UICorner",{CornerRadius=UDim.new(0,15)},clip)
+    local world=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ClipsDescendants=true},clip)
+    local cell=1/H.MAP_CELLS
     for row=1,H.MAP_CELLS do
         m.tiles[row]={}
         for col=1,H.MAP_CELLS do
-            local tile=H.Create("Frame",{Position=UDim2.fromScale((col-1)*cellSize,(row-1)*cellSize),Size=UDim2.fromScale(cellSize+0.001,cellSize+0.001),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(42,48,55)},world)
-            m.tiles[row][col]=tile
+            m.tiles[row][col]=H.Create("Frame",{
+                Position=UDim2.fromScale((col-1)*cell,(row-1)*cell),
+                Size=UDim2.fromScale(cell+.0008,cell+.0008),
+                BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(35,40,47)
+            },world)
         end
     end
-    local dotLayer=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1},clip)
-    local me=H.Create("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(9,9),BackgroundColor3=C.purple,BorderSizePixel=0,ZIndex=8},dotLayer)
+    m.iconLayer=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ClipsDescendants=true,ZIndex=7},clip)
+    local me=H.Create("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(9,9),BackgroundColor3=C.purple,BorderSizePixel=0,ZIndex=10},m.iconLayer)
     H.Create("UICorner",{CornerRadius=UDim.new(1,0)},me)
     H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.5},me)
-    local function Refresh()
-        local character=LP.Character
-        local root=character and character:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        local pos=root.Position
-        local camera=workspace.CurrentCamera
-        local look=camera and camera.CFrame.LookVector or root.CFrame.LookVector
-        local yaw=math.atan2(-look.X,-look.Z)
-        local cos,sin=math.cos(yaw),math.sin(yaw)
-        local exclude={character}
+    H.MapAppearance()
+    -- Sample small batches each frame to avoid the old 0.75-second freeze.
+    task.spawn(function()
         local params=RaycastParams.new()
         params.FilterType=Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances=exclude
         params.IgnoreWater=false
-        for row=1,H.MAP_CELLS do
-            for col=1,H.MAP_CELLS do
-                -- Camera-oriented north-up sampling with local player centered.
-                local dx=((col-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
-                local dz=((row-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
-                local wx=dx*cos-dz*sin
-                local wz=dx*sin+dz*cos
-                local ray=workspace:Raycast(Vector3.new(pos.X+wx,pos.Y+350,pos.Z+wz),Vector3.new(0,-900,0),params)
-                m.tiles[row][col].BackgroundColor3=H.MapTint(ray)
-            end
-        end
-        local seen={}
-        for _,player in ipairs(Players:GetPlayers()) do
-            if player~=LP then
-                local their=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-                local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-                if their and humanoid and humanoid.Health>0 then
-                    local rel=their.Position-pos
-                    local dx=rel.X*cos+rel.Z*sin
-                    local dz=-rel.X*sin+rel.Z*cos
-                    if math.abs(dx)<=H.MAP_RADIUS and math.abs(dz)<=H.MAP_RADIUS then
-                        local dot=m.dots[player]
-                        if not dot then
-                            dot=H.Create("Frame",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(7,7),BackgroundColor3=Color3.fromRGB(255,83,95),BorderSizePixel=0,ZIndex=7},dotLayer)
-                            H.Create("UICorner",{CornerRadius=UDim.new(1,0)},dot)
-                            m.dots[player]=dot
+        local row=1
+        local lastPlayers=0
+        while Alive and m.running and m.generation==token and gui.Parent do
+            local char=LP.Character
+            local root=char and char:FindFirstChild("HumanoidRootPart")
+            if root then
+                params.FilterDescendantsInstances={char}
+                local pos=root.Position
+                local look=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or root.CFrame.LookVector
+                local yaw=math.atan2(-look.X,-look.Z)
+                local cs,sn=math.cos(yaw),math.sin(yaw)
+                -- 6 rows per frame: full 48x48 map refreshes in ~8 frames.
+                for _=1,6 do
+                    for col=1,H.MAP_CELLS do
+                        local dx=((col-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
+                        local dz=((row-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
+                        if H.MapInside(dx/(H.MAP_RADIUS*2),dz/(H.MAP_RADIUS*2)) then
+                            local wx=dx*cs-dz*sn
+                            local wz=dx*sn+dz*cs
+                            local ray=workspace:Raycast(Vector3.new(pos.X+wx,pos.Y+450,pos.Z+wz),Vector3.new(0,-1100,0),params)
+                            m.tiles[row][col].BackgroundColor3=H.MapTint(ray)
                         end
-                        dot.Position=UDim2.fromScale(.5+dx/(H.MAP_RADIUS*2),.5+dz/(H.MAP_RADIUS*2))
-                        dot.Visible=true
-                        seen[player]=true
                     end
+                    row=row%H.MAP_CELLS+1
+                end
+                if os.clock()-lastPlayers>.06 then
+                    H.MapPlayers()
+                    lastPlayers=os.clock()
                 end
             end
-        end
-        for player,dot in pairs(m.dots) do
-            if not seen[player] then dot:Destroy();m.dots[player]=nil end
-        end
-    end
-    task.spawn(function()
-        while Alive and m.running and m.generation==token and gui.Parent do
-            pcall(Refresh)
-            task.wait(0.75)
+            Run.Heartbeat:Wait()
         end
     end)
 end
@@ -5169,7 +5224,7 @@ do
     end
 end
 
--- V225_1 profile actions. These are local-character interactions; whether other
+-- V225_2 profile actions. These are local-character interactions; whether other
 -- clients see them depends on the game's replication and character setup.
 local HeadsitState = {active = false, token = 0}
 function H.StopHeadsit()
@@ -5231,7 +5286,7 @@ function H.ToggleHeadsit(player)
 end
 
 
--- V225_1 Backpack: follow the selected player's back, facing away.
+-- V225_2 Backpack: follow the selected player's back, facing away.
 local BackpackState = {active = false, token = 0}
 function H.StopBackpack()
     local state = BackpackState
