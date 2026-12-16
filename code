@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V227
+    KHASTIFY'S UNIVERSAL HUB V227_1
 
     NEW:
     - Favorites category
@@ -807,6 +807,8 @@ function H.StopShakeAh()
     local track = H.ShakeAhTrack
     H.ShakeAhTrack = nil
     State.shakeAh = false
+    if H.CommandToggleStates then H.CommandToggleStates["Shake Ah"]=false end
+    if H.RefreshCommandSwitch then H.RefreshCommandSwitch("Shake Ah") end
     if track then
         pcall(function() track:Stop(0.12) end)
         pcall(function() track:Destroy() end)
@@ -855,6 +857,15 @@ end
 H.Bind(LP.CharacterAdded, function()
     H.StopShakeAh()
 end)
+H.Bind(Run.Heartbeat,function()
+    if State.shakeAh then
+        local hum=H.Hum()
+        if hum and hum.MoveDirection.Magnitude>.05 then
+            H.StopShakeAh()
+        end
+    end
+end)
+
 
 --==================================================
 -- MOVEMENT
@@ -3195,7 +3206,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v227", 11, C.muted
+    Sidebar, "universal hub v227_1", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3731,7 +3742,7 @@ end
 function H.AddFavoriteButton(card, name, y)
     local button = H.Create("TextButton", {
         Name = "FavoriteStar",
-        Position = UDim2.new(1, -207, 0, y),
+        Position = UDim2.new(1, card:FindFirstChild("CommandToggle") and -169 or -132, 0, y),
         Size = UDim2.fromOffset(27, 32),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
@@ -3773,7 +3784,7 @@ end
 
 function H.AddKeybindButton(card, name, y)
     local button = H.Create("TextButton", {
-        Position = UDim2.new(1, -177, 0, y),
+        Position = UDim2.new(1, card:FindFirstChild("CommandToggle") and -137 or -102, 0, y),
         Size = UDim2.fromOffset(69, 32),
         BackgroundColor3 = C.bg,
         Text = Keybinds[name] or "...",
@@ -3798,7 +3809,7 @@ function H.AddKeybindButton(card, name, y)
     return button
 end
 
--- V227: consistent, theme-aware command switches. No extra top-level locals.
+-- V227_1: consistent, theme-aware command switches. No extra top-level locals.
 H.CommandSwitches = {}
 H.CommandToggleStates = {}
 function H.AddCommandSwitch(card, name, isOn, execute)
@@ -3807,6 +3818,10 @@ function H.AddCommandSwitch(card, name, isOn, execute)
         Size=UDim2.fromOffset(49,25),BorderSizePixel=0,
         BackgroundColor3=C.border,Text="",AutoButtonColor=false,ZIndex=12
     },card)
+    local star=card:FindFirstChild("FavoriteStar")
+    if star then star.Position=UDim2.new(1,-169,0,14) end
+    local key=KeybindButtons[name]
+    if key and key.Parent==card then key.Position=UDim2.new(1,-137,0,14) end
     H.Corner(track,13)
     local knob=H.Create("Frame",{
         Size=UDim2.fromOffset(19,19),Position=UDim2.fromOffset(3,3),
@@ -3854,16 +3869,15 @@ function H.Feature(
     }, card)
 
     local title = H.Label(card, name, 14, C.text, true)
-    title.Position = UDim2.fromOffset(15, 8)
-    title.Size = UDim2.new(1, -220, 0, 24)
+    title.Position = UDim2.fromOffset(15, 0)
+    title.Size = UDim2.new(1, -175, 1, 0)
 
     local sub = H.Label(
         card, description or category, 12, C.faint
     )
 
     sub.Name = "StatusLabel"
-    sub.Position = UDim2.fromOffset(15, 33)
-    sub.Size = UDim2.new(1, -220, 0, 18)
+    sub.Visible = false
 
     H.Bind(click.MouseEnter, function()
         card.BackgroundColor3 = C.hover
@@ -3873,15 +3887,20 @@ function H.Feature(
         card.BackgroundColor3 = C.card
     end)
 
-    -- The switch owns activation. The remaining card is non-interactive.
     if keybind then
         H.AddFavoriteButton(card, name, 14)
         H.AddKeybindButton(card, name, 14)
-        H.AddCommandSwitch(card,name,function()
-            return H.CommandToggleStates and H.CommandToggleStates[name] == true
-        end,function()
-            if callback then callback(sub) end
-        end)
+        if name=="Unstuck" or name=="Respawn" then
+            H.Bind(click.MouseButton1Click,function()
+                if callback then callback(sub) end
+            end)
+        else
+            H.AddCommandSwitch(card,name,function()
+                return H.CommandToggleStates and H.CommandToggleStates[name] == true
+            end,function()
+                if callback then callback(sub) end
+            end)
+        end
     end
 
     H.AddEntry(
@@ -4143,8 +4162,8 @@ function H.SliderFeature(
         card, name, 14, C.text, true
     )
 
-    title.Position = UDim2.fromOffset(15, 7)
-    title.Size = UDim2.new(1, -155, 0, 25)
+    title.Position = UDim2.fromOffset(15, 0)
+    title.Size = UDim2.new(1, -155, 0, 60)
 
     H.AddFavoriteButton(card, name, 14)
     H.AddKeybindButton(card, name, 14)
@@ -4185,8 +4204,8 @@ function H.CombinedFeature(
         card, name, 14, C.text, true
     )
 
-    title.Position = UDim2.fromOffset(15, 8)
-    title.Size = UDim2.new(1, -220, 0, 25)
+    title.Position = UDim2.fromOffset(15, 0)
+    title.Size = UDim2.new(1, -175, 0, 60)
 
     local status = H.Label(
         card, description, 12, C.faint
@@ -4194,7 +4213,7 @@ function H.CombinedFeature(
 
     status.Position = UDim2.fromOffset(15, 32)
     status.Size = UDim2.new(1, -220, 0, 18)
-    status.Text = sliderName
+    status.Visible = false
 
     H.AddFavoriteButton(card, name, 14)
     H.AddKeybindButton(card, name, 14)
@@ -4213,6 +4232,9 @@ function H.CombinedFeature(
 
     Commands[name] = Execute
 
+    if name=="Dash" then
+        H.Bind(click.MouseButton1Click,Execute)
+    else
     H.AddCommandSwitch(card,name,function()
         if name=="Fly" then return State.fly==true end
         if name=="Vehicle Fly" then return State.vehicleFly==true end
@@ -4225,6 +4247,7 @@ function H.CombinedFeature(
         status.Text=sliderName
         H.RefreshCommandSwitch(name)
     end)
+    end
 
     H.Bind(click.MouseEnter, function()
         card.BackgroundColor3 = C.hover
@@ -4265,12 +4288,13 @@ local OpenESPCard = nil
 local ESPCardClosers = {}
 function H.ESPFeature(name, key, setter)
     local card = H.MakeCard(63)
-    local status = H.Label(card, "ESP COLOR", 12, C.faint)
+    local status = H.Label(card, "", 12, C.faint)
+    status.Visible=false
     status.Position = UDim2.fromOffset(15, 33)
     status.Size = UDim2.new(1,-225,0,18)
     local title = H.Label(card, name, 14, C.text, true)
-    title.Position = UDim2.fromOffset(15,8)
-    title.Size = UDim2.new(1,-225,0,24)
+    title.Position = UDim2.fromOffset(15,0)
+    title.Size = UDim2.new(1,-245,0,63)
     H.AddFavoriteButton(card,name,14)
     H.AddKeybindButton(card,name,14)
     local function Execute()
@@ -4280,7 +4304,7 @@ function H.ESPFeature(name, key, setter)
     end
     Commands[name]=Execute
     H.AddCommandSwitch(card,name,function() return State[key]==true end,Execute)
-    local arrow = H.Create("TextButton", {Position=UDim2.new(1,-235,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
+    local arrow = H.Create("TextButton", {Position=UDim2.new(1,-198,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local _,_,savedBrightness=ESPColors[key]:ToHSV()
     ESPBrightness[key]=savedBrightness
     local picker = H.Create("Frame", {Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
@@ -4422,7 +4446,7 @@ function H.ESPFeature(name, key, setter)
     end
     ESPCardClosers[key]=SetExpanded
     SetExpanded(false)
-    local openHit=H.Create("TextButton",{Size=UDim2.new(1,-216,0,62),BackgroundTransparency=1,Text="",AutoButtonColor=false,ZIndex=4},card)
+    local openHit=H.Create("TextButton",{Size=UDim2.new(1,-211,0,62),BackgroundTransparency=1,Text="",AutoButtonColor=false,ZIndex=4},card)
     H.Bind(openHit.MouseButton1Click,function()
         if not expanded then
             for other, close in pairs(ESPCardClosers) do if other~=key then close(false) end end
@@ -4618,9 +4642,10 @@ H.MapAppearance=H.RadarAppearance
 function H.RadarFeature()
     local card=H.MakeCard(63)
     local title=H.Label(card,"Radar",14,C.text,true)
-    title.Position=UDim2.fromOffset(15,8)
-    title.Size=UDim2.new(1,-225,0,24)
-    local status=H.Label(card,"RADAR SETTINGS",12,C.faint)
+    title.Position=UDim2.fromOffset(15,0)
+    title.Size=UDim2.new(1,-245,0,63)
+    local status=H.Label(card,"",12,C.faint)
+    status.Visible=false
     status.Position=UDim2.fromOffset(15,33)
     status.Size=UDim2.new(1,-225,0,18)
     H.AddFavoriteButton(card,"Radar",14)
@@ -4632,7 +4657,7 @@ function H.RadarFeature()
     end
     Commands["Radar"]=Execute
     H.AddCommandSwitch(card,"Radar",function() return State.map==true end,Execute)
-    local arrow=H.Create("TextButton",{Position=UDim2.new(1,-235,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
+    local arrow=H.Create("TextButton",{Position=UDim2.new(1,-198,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local panel=H.Create("Frame",{Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
     local label=H.Label(panel,"RADAR SHAPE",11,C.muted,true)
     label.Position=UDim2.fromOffset(2,3)
@@ -4683,7 +4708,7 @@ function H.RadarFeature()
         if not value then task.delay(.23,function() if not expanded and panel.Parent then panel.Visible=false end end) end
     end
     ESPCardClosers.radar=SetExpanded
-    local openHit=H.Create("TextButton",{Size=UDim2.new(1,-216,0,62),BackgroundTransparency=1,Text="",AutoButtonColor=false,ZIndex=4},card)
+    local openHit=H.Create("TextButton",{Size=UDim2.new(1,-211,0,62),BackgroundTransparency=1,Text="",AutoButtonColor=false,ZIndex=4},card)
     H.Bind(openHit.MouseButton1Click,function()
         if not expanded then for other,close in pairs(ESPCardClosers) do if other~="radar" then close(false) end end end
         SetExpanded(not expanded)
