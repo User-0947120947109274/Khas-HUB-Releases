@@ -21,7 +21,7 @@ while true do
    _0xe6b94bdd8=(_0xe6b94bdd8*33+v)%_0x02a06617b
   end
  elseif _0x9b425bd97==2 then
-  if _0xe6b94bdd8~=964648954 then error('KHASTIFY integrity check failed',0) end
+  if _0xe6b94bdd8~=964648954 then error('KHASTIFY FIX2 integrity mismatch: got '..tostring(_0xe6b94bdd8)..' expected 964648954',0) end
   _0x9b425bd97=3
  elseif _0x9b425bd97==3 then
   local q=1
