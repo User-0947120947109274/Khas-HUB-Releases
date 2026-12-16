@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V225
+    KHASTIFY'S UNIVERSAL HUB V225_1
 
     NEW:
     - Favorites category
@@ -3193,7 +3193,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v225", 11, C.muted
+    Sidebar, "universal hub v225_1", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4375,10 +4375,10 @@ function H.ESPFeature(name, key, setter)
 end
 
 --==================================================
--- V225 MAP: local overhead terrain sampler, 125-stud radius
+-- V225_1 MAP: local overhead terrain sampler, 125-stud radius
 --==================================================
-local MapRuntime = {gui=nil, tiles={}, dots={}, running=false, generation=0}
-local MapPalette = {
+H.MapRuntime = {gui=nil, tiles={}, dots={}, running=false, generation=0}
+H.MapPalette = {
     [Enum.Material.Grass]=Color3.fromRGB(67,119,65),
     [Enum.Material.LeafyGrass]=Color3.fromRGB(58,112,58),
     [Enum.Material.Ground]=Color3.fromRGB(104,96,73),
@@ -4389,7 +4389,6 @@ local MapPalette = {
     [Enum.Material.Rock]=Color3.fromRGB(112,115,118),
     [Enum.Material.Slate]=Color3.fromRGB(102,106,114),
     [Enum.Material.Concrete]=Color3.fromRGB(151,151,147),
-    [Enum.Material.Asphalt]=Color3.fromRGB(76,79,83),
     [Enum.Material.Wood]=Color3.fromRGB(135,104,71),
     [Enum.Material.WoodPlanks]=Color3.fromRGB(148,113,76),
     [Enum.Material.Water]=Color3.fromRGB(51,115,178),
@@ -4398,17 +4397,17 @@ local MapPalette = {
     [Enum.Material.Metal]=Color3.fromRGB(135,143,151),
     [Enum.Material.Fabric]=Color3.fromRGB(127,116,135),
 }
-local MAP_CELLS=19
-local MAP_RADIUS=125
-local function MapTint(hit)
+H.MAP_CELLS=19
+H.MAP_RADIUS=125
+function H.MapTint(hit)
     if not hit then return Color3.fromRGB(42,48,55) end
-    local base=MapPalette[hit.Material] or (hit.Instance and hit.Instance.Color) or Color3.fromRGB(110,112,112)
+    local base=H.MapPalette[hit.Material] or (hit.Instance and hit.Instance.Color) or Color3.fromRGB(110,112,112)
     if hit.Material==Enum.Material.Water then return base end
     local shade=math.clamp(0.76+hit.Normal.Y*0.22,0.48,1)
     return Color3.new(base.R*shade,base.G*shade,base.B*shade)
 end
 function H.StopMap()
-    local m=MapRuntime
+    local m=H.MapRuntime
     m.generation+=1
     m.running=false
     if m.gui then m.gui:Destroy(); m.gui=nil end
@@ -4417,7 +4416,7 @@ function H.StopMap()
     State.map=false
 end
 function H.MapAppearance()
-    local m=MapRuntime
+    local m=H.MapRuntime
     if not m.gui then return end
     local size=math.clamp(tonumber(State.mapSize) or 190,110,340)
     m.frame.Size=UDim2.fromOffset(size,size)
@@ -4429,7 +4428,7 @@ end
 function H.StartMap()
     H.StopMap()
     State.map=true
-    local m=MapRuntime
+    local m=H.MapRuntime
     m.running=true
     local token=m.generation
     local gui=H.Create("ScreenGui",{Name="KHASTIFY_Minimap",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=900},Parent)
@@ -4442,10 +4441,10 @@ function H.StartMap()
     m.clipCorner=H.Create("UICorner",{CornerRadius=UDim.new(0.5,0)},clip)
     H.MapAppearance()
     local world=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1},clip)
-    local cellSize=1/MAP_CELLS
-    for row=1,MAP_CELLS do
+    local cellSize=1/H.MAP_CELLS
+    for row=1,H.MAP_CELLS do
         m.tiles[row]={}
-        for col=1,MAP_CELLS do
+        for col=1,H.MAP_CELLS do
             local tile=H.Create("Frame",{Position=UDim2.fromScale((col-1)*cellSize,(row-1)*cellSize),Size=UDim2.fromScale(cellSize+0.001,cellSize+0.001),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(42,48,55)},world)
             m.tiles[row][col]=tile
         end
@@ -4468,15 +4467,15 @@ function H.StartMap()
         params.FilterType=Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances=exclude
         params.IgnoreWater=false
-        for row=1,MAP_CELLS do
-            for col=1,MAP_CELLS do
+        for row=1,H.MAP_CELLS do
+            for col=1,H.MAP_CELLS do
                 -- Camera-oriented north-up sampling with local player centered.
-                local dx=((col-.5)/MAP_CELLS*2-1)*MAP_RADIUS
-                local dz=((row-.5)/MAP_CELLS*2-1)*MAP_RADIUS
+                local dx=((col-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
+                local dz=((row-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
                 local wx=dx*cos-dz*sin
                 local wz=dx*sin+dz*cos
                 local ray=workspace:Raycast(Vector3.new(pos.X+wx,pos.Y+350,pos.Z+wz),Vector3.new(0,-900,0),params)
-                m.tiles[row][col].BackgroundColor3=MapTint(ray)
+                m.tiles[row][col].BackgroundColor3=H.MapTint(ray)
             end
         end
         local seen={}
@@ -4488,14 +4487,14 @@ function H.StartMap()
                     local rel=their.Position-pos
                     local dx=rel.X*cos+rel.Z*sin
                     local dz=-rel.X*sin+rel.Z*cos
-                    if math.abs(dx)<=MAP_RADIUS and math.abs(dz)<=MAP_RADIUS then
+                    if math.abs(dx)<=H.MAP_RADIUS and math.abs(dz)<=H.MAP_RADIUS then
                         local dot=m.dots[player]
                         if not dot then
                             dot=H.Create("Frame",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(7,7),BackgroundColor3=Color3.fromRGB(255,83,95),BorderSizePixel=0,ZIndex=7},dotLayer)
                             H.Create("UICorner",{CornerRadius=UDim.new(1,0)},dot)
                             m.dots[player]=dot
                         end
-                        dot.Position=UDim2.fromScale(.5+dx/(MAP_RADIUS*2),.5+dz/(MAP_RADIUS*2))
+                        dot.Position=UDim2.fromScale(.5+dx/(H.MAP_RADIUS*2),.5+dz/(H.MAP_RADIUS*2))
                         dot.Visible=true
                         seen[player]=true
                     end
@@ -5170,7 +5169,7 @@ do
     end
 end
 
--- V225 profile actions. These are local-character interactions; whether other
+-- V225_1 profile actions. These are local-character interactions; whether other
 -- clients see them depends on the game's replication and character setup.
 local HeadsitState = {active = false, token = 0}
 function H.StopHeadsit()
@@ -5232,7 +5231,7 @@ function H.ToggleHeadsit(player)
 end
 
 
--- V225 Backpack: follow the selected player's back, facing away.
+-- V225_1 Backpack: follow the selected player's back, facing away.
 local BackpackState = {active = false, token = 0}
 function H.StopBackpack()
     local state = BackpackState
