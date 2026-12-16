@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V225_4
+    KHASTIFY'S UNIVERSAL HUB V226
 
     NEW:
     - Favorites category
@@ -294,6 +294,7 @@ function H.SetTheme(color, noSave)
     if H.UpdateNav then H.UpdateNav() end
     if H.UpdateHeadingIcon and H.ThemeActive then H.UpdateHeadingIcon(H.ThemeActive()) end
     if H.Theme.onChange then H.Theme.onChange(color) end
+    if H.RadarTint then H.RadarTint() end
     if not noSave and H.Save then H.Save() end
 end
 
@@ -3193,7 +3194,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v225_4", 11, C.muted
+    Sidebar, "universal hub v226", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4375,260 +4376,219 @@ function H.ESPFeature(name, key, setter)
 end
 
 --==================================================
--- V225_4 MAP: high-resolution incremental overhead sampler
+-- V226 MAP: high-resolution incremental overhead sampler
 --==================================================
-H.MapRuntime = {gui=nil, tiles={}, portraits={}, running=false, generation=0, cache={}, cacheCount=0}
-H.MAP_CELLS=96
-H.MAP_CACHE_LIMIT=30000
-H.MAP_RADIUS=125
-H.MapPalette={
-    [Enum.Material.Grass]=Color3.fromRGB(65,116,64),
-    [Enum.Material.LeafyGrass]=Color3.fromRGB(53,105,52),
-    [Enum.Material.Ground]=Color3.fromRGB(107,94,73),
-    [Enum.Material.Mud]=Color3.fromRGB(82,73,60),
-    [Enum.Material.Sand]=Color3.fromRGB(210,194,137),
-    [Enum.Material.Snow]=Color3.fromRGB(231,237,239),
-    [Enum.Material.Ice]=Color3.fromRGB(159,203,221),
-    [Enum.Material.Rock]=Color3.fromRGB(115,118,123),
-    [Enum.Material.Slate]=Color3.fromRGB(105,110,119),
-    [Enum.Material.Concrete]=Color3.fromRGB(149,150,149),
-    [Enum.Material.Wood]=Color3.fromRGB(135,104,72),
-    [Enum.Material.WoodPlanks]=Color3.fromRGB(145,113,77),
-    [Enum.Material.Water]=Color3.fromRGB(48,115,177),
-    [Enum.Material.Brick]=Color3.fromRGB(161,95,79),
-    [Enum.Material.Cobblestone]=Color3.fromRGB(115,112,109),
-    [Enum.Material.Metal]=Color3.fromRGB(133,143,152),
-}
-function H.MapTint(hit)
-    if not hit then return Color3.fromRGB(35,40,47) end
-    local obj=hit.Instance
-    local base=(obj and obj:IsA("BasePart") and obj.Color) or H.MapPalette[hit.Material] or Color3.fromRGB(110,113,115)
-    if obj and obj:IsA("Terrain") then base=H.MapPalette[hit.Material] or base end
-    local height=math.clamp((hit.Position.Y+30)/200,0,1)
-    local shade=math.clamp(.75+.2*hit.Normal.Y+.13*height,.5,1.1)
-    return Color3.new(math.clamp(base.R*shade,0,1),math.clamp(base.G*shade,0,1),math.clamp(base.B*shade,0,1))
-end
-function H.MapInside(x,y)
+-- V226 Radar: no terrain raycasts, no sweep animation, live avatar portraits.
+H.Radar = {running=false, generation=0, portraits={}, decorations={}}
+H.RADAR_RADIUS = 250 -- 250 studs outward from the player, in every direction.
+
+function H.RadarMask(x,y)
     if State.mapShape=="Circle" then
-        return x*x+y*y<=.25
+        return math.sqrt(x*x+y*y)*2
     end
-    -- Rounded-square mask with 8% corner radius.
+    -- Rounded square: the visible perimeter has 9% rounded corners.
     local ax,ay=math.abs(x),math.abs(y)
-    local dx=math.max(ax-.42,0)
-    local dy=math.max(ay-.42,0)
-    return ax<=.5 and ay<=.5 and dx*dx+dy*dy<=.08*.08
+    local dx=math.max(ax-.41,0)
+    local dy=math.max(ay-.41,0)
+    if ax>.5 or ay>.5 then return 2 end
+    if dx*dx+dy*dy>.09*.09 then return 2 end
+    return math.max(ax,ay)*2
 end
-function H.StopMap()
-    local m=H.MapRuntime
-    m.generation+=1
-    m.running=false
-    if m.gui then m.gui:Destroy();m.gui=nil end
-    table.clear(m.tiles)
-    table.clear(m.portraits)
-    -- Preserve terrain cache across map toggles for fast subsequent loads.
+
+function H.RadarTint()
+    local r=H.Radar
+    if not r.frame then return end
+    local accent=C.purple
+    r.frame.BackgroundColor3=Color3.new(accent.R*.16,accent.G*.16,accent.B*.16)
+    r.surface.BackgroundColor3=Color3.new(accent.R*.24,accent.G*.24,accent.B*.24)
+    r.border.Color=accent
+    r.center.BackgroundColor3=accent
+    for _,decoration in ipairs(r.decorations) do
+        if decoration:IsA("UIStroke") then decoration.Color=accent
+        elseif decoration:IsA("Frame") then decoration.BackgroundColor3=accent end
+    end
+    for _,entry in pairs(r.portraits) do
+        if entry.stroke then entry.stroke.Color=accent end
+    end
+end
+
+function H.StopRadar()
+    local r=H.Radar
+    r.generation+=1
+    r.running=false
+    if r.connection then r.connection:Disconnect();r.connection=nil end
+    if r.gui then r.gui:Destroy();r.gui=nil end
+    r.frame=nil
+    r.surface=nil
+    r.border=nil
+    r.center=nil
+    table.clear(r.portraits)
+    table.clear(r.decorations)
     State.map=false
 end
-function H.MapAppearance()
-    local m=H.MapRuntime
-    if not m.gui then return end
+
+function H.RadarAppearance()
+    local r=H.Radar
+    if not r.gui then return end
     local size=math.clamp(tonumber(State.mapSize) or 190,110,340)
-    m.frame.Size=UDim2.fromOffset(size,size)
-    m.frame.Position=UDim2.new(1,-(size+18),0,18)
     local circle=State.mapShape=="Circle"
-    m.corner.CornerRadius=UDim.new(0,circle and math.floor(size/2) or 17)
-    m.clipCorner.CornerRadius=UDim.new(0,circle and math.floor((size-8)/2) or 15)
-    for row=1,H.MAP_CELLS do
-        for col=1,H.MAP_CELLS do
-            local tile=m.tiles[row] and m.tiles[row][col]
-            if tile then
-                local x=(col-.5)/H.MAP_CELLS-.5
-                local y=(row-.5)/H.MAP_CELLS-.5
-                tile.Visible=H.MapInside(x,y)
-            end
-        end
+    r.frame.Size=UDim2.fromOffset(size,size)
+    r.frame.Position=UDim2.new(1,-size-18,0,18)
+    r.outerCorner.CornerRadius=UDim.new(0,circle and size/2 or 22)
+    r.innerCorner.CornerRadius=UDim.new(0,circle and size/2 or 19)
+    for _,ring in ipairs(r.rings) do
+        ring.corner.CornerRadius=UDim.new(0,circle and size/2 or 19)
     end
-    for _,icon in pairs(m.portraits) do
-        local x=icon.Position.X.Scale-.5
-        local y=icon.Position.Y.Scale-.5
-        icon.Visible=H.MapInside(x,y)
-    end
+    H.RadarTint()
 end
-function H.MapPlayers()
-    local m=H.MapRuntime
-    if not m.gui then return end
-    local char=LP.Character
-    local root=char and char:FindFirstChild("HumanoidRootPart")
+
+function H.RadarPlayers()
+    local r=H.Radar
+    if not r.running or not r.gui then return end
+    local character=LP.Character
+    local root=character and character:FindFirstChild("HumanoidRootPart")
     if not root then return end
-    local look=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or root.CFrame.LookVector
-    local mag=math.max(math.sqrt(look.X*look.X+look.Z*look.Z),.001)
-    local fx,fz=look.X/mag,look.Z/mag
+    local camera=workspace.CurrentCamera
+    local look=camera and camera.CFrame.LookVector or root.CFrame.LookVector
+    local length=math.max(math.sqrt(look.X*look.X+look.Z*look.Z),.001)
+    local fx,fz=look.X/length,look.Z/length
     local rx,rz=-fz,fx
     local seen={}
     for _,player in ipairs(Players:GetPlayers()) do
         if player~=LP then
             local target=player.Character
-            local their=target and target:FindFirstChild("HumanoidRootPart")
-            local hum=target and target:FindFirstChildOfClass("Humanoid")
-            if their and hum and hum.Health>0 then
-                local rel=their.Position-root.Position
-                local dx=rel.X*rx+rel.Z*rz
-                local dz=-(rel.X*fx+rel.Z*fz)
-                local x,y=dx/(H.MAP_RADIUS*2),dz/(H.MAP_RADIUS*2)
-                if math.abs(dx)<=H.MAP_RADIUS and math.abs(dz)<=H.MAP_RADIUS and H.MapInside(x,y) then
-                    local icon=m.portraits[player]
-                    if not icon then
-                        icon=H.Create("ImageLabel",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(22,22),BackgroundColor3=Color3.fromRGB(26,22,38),BorderSizePixel=0,ZIndex=9},m.iconLayer)
+            local targetRoot=target and target:FindFirstChild("HumanoidRootPart")
+            local humanoid=target and target:FindFirstChildOfClass("Humanoid")
+            if targetRoot and humanoid and humanoid.Health>0 then
+                local delta=targetRoot.Position-root.Position
+                local right=delta.X*rx+delta.Z*rz
+                local forward=delta.X*fx+delta.Z*fz
+                local x,y=right/(2*H.RADAR_RADIUS),-forward/(2*H.RADAR_RADIUS)
+                local boundary=H.RadarMask(x,y)
+                local distance=math.sqrt(right*right+forward*forward)
+                -- Fade during the outer 20% of the radar range.
+                local fade=math.clamp((H.RADAR_RADIUS-distance)/(H.RADAR_RADIUS*.2),0,1)
+                fade=fade*math.clamp((1-boundary)/.12,0,1)
+                if fade>0 then
+                    local entry=r.portraits[player]
+                    if not entry then
+                        local icon=H.Create("ImageLabel",{
+                            AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(24,24),
+                            BackgroundColor3=Color3.fromRGB(20,20,26),BorderSizePixel=0,
+                            ImageTransparency=1,ZIndex=15
+                        },r.layer)
                         H.Create("UICorner",{CornerRadius=UDim.new(1,0)},icon)
-                        H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.3},icon)
-                        m.portraits[player]=icon
-                        local generation=m.generation
+                        local stroke=H.Create("UIStroke",{Color=C.purple,Thickness=1.4},icon)
+                        entry={icon=icon,stroke=stroke}
+                        r.portraits[player]=entry
+                        local token=r.generation
                         task.spawn(function()
-                            local ok,url=pcall(function()
+                            local ok,thumbnail=pcall(function()
                                 return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
                             end)
-                            if ok and m.generation==generation and icon.Parent then icon.Image=url end
+                            if ok and r.generation==token and icon.Parent then icon.Image=thumbnail end
                         end)
                     end
-                    icon.Position=UDim2.fromScale(.5+x,.5+y)
-                    icon.Visible=true
+                    entry.icon.Position=UDim2.fromScale(.5+x,.5+y)
+                    entry.icon.ImageTransparency=1-fade
+                    entry.icon.BackgroundTransparency=1-fade*.88
+                    entry.stroke.Transparency=1-fade
+                    entry.icon.Visible=true
                     seen[player]=true
                 end
             end
         end
     end
-    for player,icon in pairs(m.portraits) do
-        if not seen[player] then icon:Destroy();m.portraits[player]=nil end
+    for player,entry in pairs(r.portraits) do
+        if not seen[player] then
+            entry.icon:Destroy()
+            r.portraits[player]=nil
+        end
     end
 end
-function H.StartMap()
-    H.StopMap()
+
+function H.StartRadar()
+    H.StopRadar()
+    local r=H.Radar
     State.map=true
-    local m=H.MapRuntime
-    m.running=true
-    local token=m.generation
-    local gui=H.Create("ScreenGui",{Name="KHASTIFY_Minimap",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=900},Parent)
-    m.gui=gui
-    local frame=H.Create("Frame",{BackgroundColor3=C.bg,BorderSizePixel=0,ClipsDescendants=true},gui)
-    m.frame=frame
-    m.corner=H.Create("UICorner",{CornerRadius=UDim.new(0,17)},frame)
-    H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=.15},frame)
-    local clip=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundColor3=Color3.fromRGB(35,40,47),BorderSizePixel=0,ClipsDescendants=true},frame)
-    m.clipCorner=H.Create("UICorner",{CornerRadius=UDim.new(0,15)},clip)
-    local world=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ClipsDescendants=true},clip)
-    local cell=1/H.MAP_CELLS
-    for row=1,H.MAP_CELLS do
-        m.tiles[row]={}
-        for col=1,H.MAP_CELLS do
-            m.tiles[row][col]=H.Create("Frame",{
-                Position=UDim2.fromScale((col-1)*cell,(row-1)*cell),
-                Size=UDim2.fromScale(cell+.0008,cell+.0008),
-                BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(35,40,47)
-            },world)
-        end
+    r.running=true
+    local token=r.generation
+    r.gui=H.Create("ScreenGui",{Name="KHASTIFY_Radar",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=900},Parent)
+    r.frame=H.Create("Frame",{BackgroundTransparency=.27,BorderSizePixel=0,ClipsDescendants=true},r.gui)
+    r.outerCorner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.frame)
+    r.border=H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=.12},r.frame)
+    r.surface=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=.48,BorderSizePixel=0,ClipsDescendants=true},r.frame)
+    r.innerCorner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.surface)
+    r.rings={}
+    for _,fraction in ipairs({.25,.5,.75}) do
+        local ring=H.Create("Frame",{
+            AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+            Size=UDim2.fromScale(fraction,fraction),BackgroundTransparency=1,ZIndex=2
+        },r.surface)
+        local corner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},ring)
+        local stroke=H.Create("UIStroke",{Color=C.purple,Thickness=1,Transparency=.78},ring)
+        table.insert(r.rings,{frame=ring,corner=corner})
+        table.insert(r.decorations,stroke)
     end
-    m.iconLayer=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ClipsDescendants=true,ZIndex=7},clip)
-    local me=H.Create("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(9,9),BackgroundColor3=C.purple,BorderSizePixel=0,ZIndex=10},m.iconLayer)
-    H.Create("UICorner",{CornerRadius=UDim.new(1,0)},me)
-    H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.5},me)
-    H.MapAppearance()
-    -- V225_4: 96x96 cached terrain with rapid scan and live player markers.
-    -- A terrain cache avoids re-raycasting previously sampled world positions.
-    task.spawn(function()
-        local params=RaycastParams.new()
-        params.FilterType=Enum.RaycastFilterType.Exclude
-        params.IgnoreWater=false
-        local row=1
-        local lastPos=nil
-        local lastFx=nil
-        local lastFz=nil
-        local scanPos=nil
-        local scanFx=nil
-        local scanFz=nil
-        local cache=m.cache
-        local cellWorld=(H.MAP_RADIUS*2)/H.MAP_CELLS
-        local function scanChanged(pos,fx,fz)
-            if not scanPos then return true end
-            local d=pos-scanPos
-            return d.X*d.X+d.Z*d.Z>cellWorld*cellWorld*.35
-                or (fx*scanFx+fz*scanFz)<.9994
+    -- Thin, static radar grid. No sweeping line or terrain rendering.
+    for i=1,9 do
+        local fraction=i/10
+        local vertical=H.Create("Frame",{
+            Position=UDim2.fromScale(fraction,0),Size=UDim2.new(0,1,1,0),
+            BackgroundTransparency=.9,BorderSizePixel=0,ZIndex=2
+        },r.surface)
+        local horizontal=H.Create("Frame",{
+            Position=UDim2.fromScale(0,fraction),Size=UDim2.new(1,0,0,1),
+            BackgroundTransparency=.9,BorderSizePixel=0,ZIndex=2
+        },r.surface)
+        table.insert(r.decorations,vertical)
+        table.insert(r.decorations,horizontal)
+    end
+    r.layer=H.Create("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ClipsDescendants=true,ZIndex=12},r.surface)
+    r.center=H.Create("Frame",{
+        AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+        Size=UDim2.fromOffset(9,9),BorderSizePixel=0,ZIndex=18
+    },r.layer)
+    H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.center)
+    H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.2},r.center)
+    H.RadarAppearance()
+    r.connection=Run.RenderStepped:Connect(function()
+        if r.generation~=token or not r.gui or not r.gui.Parent then
+            if r.connection then r.connection:Disconnect();r.connection=nil end
+            return
         end
-        while Alive and m.running and m.generation==token and gui.Parent do
-            local char=LP.Character
-            local root=char and char:FindFirstChild("HumanoidRootPart")
-            if root then
-                params.FilterDescendantsInstances={char}
-                local pos=root.Position
-                local look=workspace.CurrentCamera and workspace.CurrentCamera.CFrame.LookVector or root.CFrame.LookVector
-                local mag=math.max(math.sqrt(look.X*look.X+look.Z*look.Z),.001)
-                local fx,fz=look.X/mag,look.Z/mag
-                if scanChanged(pos,fx,fz) then
-                    row=1
-                    scanPos=pos
-                    scanFx,scanFz=fx,fz
-                end
-                local rx,rz=-scanFz,scanFx
-                local rowsDone=0
-                -- Work for at most ~7 ms each frame; updates remain responsive.
-                local deadline=os.clock()+.007
-                while rowsDone<18 and os.clock()<deadline do
-                    for col=1,H.MAP_CELLS do
-                        local dx=((col-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
-                        local dz=((row-.5)/H.MAP_CELLS*2-1)*H.MAP_RADIUS
-                        if H.MapInside(dx/(H.MAP_RADIUS*2),dz/(H.MAP_RADIUS*2)) then
-                            local wx=dx*rx-dz*scanFx
-                            local wz=dx*rz-dz*scanFz
-                            local sx,sz=scanPos.X+wx,scanPos.Z+wz
-                            local qx,qz=math.floor(sx/cellWorld+.5),math.floor(sz/cellWorld+.5)
-                            local key=qx..":"..qz
-                            local color=cache[key]
-                            if not color then
-                                local ray=workspace:Raycast(Vector3.new(sx,scanPos.Y+450,sz),Vector3.new(0,-1100,0),params)
-                                color=H.MapTint(ray)
-                                cache[key]=color
-                                m.cacheCount+=1
-                                if m.cacheCount>H.MAP_CACHE_LIMIT then
-                                    table.clear(cache)
-                                    m.cacheCount=0
-                                end
-                            end
-                            m.tiles[row][col].BackgroundColor3=color
-                        end
-                    end
-                    row=row%H.MAP_CELLS+1
-                    rowsDone+=1
-                    if row==1 then break end
-                end
-                -- Update portraits every frame, independent of terrain scanning.
-                H.MapPlayers()
-            end
-            Run.Heartbeat:Wait()
-        end
+        H.RadarPlayers()
     end)
 end
-function H.SetMap(enabled)
-    if enabled then H.StartMap() else H.StopMap() end
+
+function H.SetRadar(enabled)
+    if enabled then H.StartRadar() else H.StopRadar() end
 end
-function H.MapFeature()
+-- Compatibility with earlier shutdown and saved state paths.
+H.StopMap=H.StopRadar
+H.SetMap=H.SetRadar
+H.MapAppearance=H.RadarAppearance
+function H.RadarFeature()
     local card=H.MakeCard(63)
-    local title=H.Label(card,"Map",14,C.text,true)
+    local title=H.Label(card,"Radar",14,C.text,true)
     title.Position=UDim2.fromOffset(15,8)
     title.Size=UDim2.new(1,-160,0,24)
     local status=H.Label(card,"Disabled",12,C.faint)
     status.Position=UDim2.fromOffset(15,33)
     status.Size=UDim2.new(1,-160,0,18)
-    H.AddFavoriteButton(card,"Map",14)
-    H.AddKeybindButton(card,"Map",14)
+    H.AddFavoriteButton(card,"Radar",14)
+    H.AddKeybindButton(card,"Radar",14)
     local toggle=H.Create("TextButton",{Size=UDim2.new(1,-155,0,58),BackgroundTransparency=1,Text="",AutoButtonColor=false},card)
     local function Execute()
-        H.SetMap(not State.map)
+        H.SetRadar(not State.map)
         status.Text=State.map and "Enabled" or "Disabled"
         H.Save()
     end
-    Commands["Map"]=Execute
+    Commands["Radar"]=Execute
     H.Bind(toggle.MouseButton1Click,Execute)
     local arrow=H.Create("TextButton",{Position=UDim2.new(1,-30,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local panel=H.Create("Frame",{Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
-    local label=H.Label(panel,"MAP SHAPE",11,C.muted,true)
+    local label=H.Label(panel,"RADAR SHAPE",11,C.muted,true)
     label.Position=UDim2.fromOffset(2,3)
     label.Size=UDim2.new(1,-4,0,20)
     local shapeButtons={}
@@ -4638,7 +4598,7 @@ function H.MapFeature()
         shapeButtons[shape]=button
         H.Bind(button.MouseButton1Click,function()
             State.mapShape=shape=="Circle" and "Circle" or "Square"
-            H.MapAppearance()
+            H.RadarAppearance()
             for k,b in pairs(shapeButtons) do b.BackgroundColor3=((k=="Circle" and State.mapShape=="Circle") or (k=="Rounded Square" and State.mapShape=="Square")) and C.purple or C.selected end
             H.Save()
         end)
@@ -4656,7 +4616,7 @@ function H.MapFeature()
         State.mapSize=math.floor(110+230*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)+.5)
         sizeLabel.Text="SIZE: "..State.mapSize.." px"
         fill.Size=UDim2.fromScale((State.mapSize-110)/230,1)
-        H.MapAppearance()
+        H.RadarAppearance()
     end
     H.Bind(hit.InputBegan,function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then dragging=true;UpdateSize(input.Position.X) end
@@ -4676,12 +4636,12 @@ function H.MapFeature()
         H.Tween(panel,{Size=UDim2.new(1,-26,0,value and 125 or 0)},.22)
         if not value then task.delay(.23,function() if not expanded and panel.Parent then panel.Visible=false end end) end
     end
-    ESPCardClosers.map=SetExpanded
+    ESPCardClosers.radar=SetExpanded
     H.Bind(arrow.MouseButton1Click,function()
-        if not expanded then for other,close in pairs(ESPCardClosers) do if other~="map" then close(false) end end end
+        if not expanded then for other,close in pairs(ESPCardClosers) do if other~="radar" then close(false) end end end
         SetExpanded(not expanded)
     end)
-    H.AddEntry(card,"Map minimap circle square size", "Visuals",false,"Map")
+    H.AddEntry(card,"Radar players portraits circle square size", "Visuals",false,"Radar")
     return card
 end
 
@@ -4895,7 +4855,7 @@ Sections.Commands = function()
 
     H.ESPFeature("Charms ESP", "charms", H.SetCharms)
     H.ESPFeature("Skeleton ESP", "skeleton", H.SetSkeleton)
-    H.MapFeature()
+    H.RadarFeature()
     H.Toggle("Anti Invis", "antiInvis", "Visuals", H.SetAntiInvis)
 
     -- The Favorites category uses the same full command
@@ -5262,7 +5222,7 @@ do
     end
 end
 
--- V225_4 profile actions. These are local-character interactions; whether other
+-- V226 profile actions. These are local-character interactions; whether other
 -- clients see them depends on the game's replication and character setup.
 local HeadsitState = {active = false, token = 0}
 function H.StopHeadsit()
@@ -5324,7 +5284,7 @@ function H.ToggleHeadsit(player)
 end
 
 
--- V225_4 Backpack: follow the selected player's back, facing away.
+-- V226 Backpack: follow the selected player's back, facing away.
 local BackpackState = {active = false, token = 0}
 function H.StopBackpack()
     local state = BackpackState
