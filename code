@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V226
+    KHASTIFY'S UNIVERSAL HUB V226_1
 
     NEW:
     - Favorites category
@@ -3194,7 +3194,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v226", 11, C.muted
+    Sidebar, "universal hub v226_1", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4436,9 +4436,6 @@ function H.RadarAppearance()
     r.frame.Position=UDim2.new(1,-size-18,0,18)
     r.outerCorner.CornerRadius=UDim.new(0,circle and size/2 or 22)
     r.innerCorner.CornerRadius=UDim.new(0,circle and size/2 or 19)
-    for _,ring in ipairs(r.rings) do
-        ring.corner.CornerRadius=UDim.new(0,circle and size/2 or 19)
-    end
     H.RadarTint()
 end
 
@@ -4519,17 +4516,6 @@ function H.StartRadar()
     r.border=H.Create("UIStroke",{Color=C.purple,Thickness=2,Transparency=.12},r.frame)
     r.surface=H.Create("Frame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=.48,BorderSizePixel=0,ClipsDescendants=true},r.frame)
     r.innerCorner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.surface)
-    r.rings={}
-    for _,fraction in ipairs({.25,.5,.75}) do
-        local ring=H.Create("Frame",{
-            AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
-            Size=UDim2.fromScale(fraction,fraction),BackgroundTransparency=1,ZIndex=2
-        },r.surface)
-        local corner=H.Create("UICorner",{CornerRadius=UDim.new(1,0)},ring)
-        local stroke=H.Create("UIStroke",{Color=C.purple,Thickness=1,Transparency=.78},ring)
-        table.insert(r.rings,{frame=ring,corner=corner})
-        table.insert(r.decorations,stroke)
-    end
     -- Thin, static radar grid. No sweeping line or terrain rendering.
     for i=1,9 do
         local fraction=i/10
