@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V226_1
+    KHASTIFY'S UNIVERSAL HUB V226_2
 
     NEW:
     - Favorites category
@@ -3194,7 +3194,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v226_1", 11, C.muted
+    Sidebar, "universal hub v226_2", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -4469,15 +4469,18 @@ function H.RadarPlayers()
                 if fade>0 then
                     local entry=r.portraits[player]
                     if not entry then
-                        local icon=H.Create("ImageLabel",{
+                        local icon=H.Create("ImageButton",{
                             AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(24,24),
                             BackgroundColor3=Color3.fromRGB(20,20,26),BorderSizePixel=0,
-                            ImageTransparency=1,ZIndex=15
+                            ImageTransparency=1,AutoButtonColor=false,ZIndex=15
                         },r.layer)
                         H.Create("UICorner",{CornerRadius=UDim.new(1,0)},icon)
                         local stroke=H.Create("UIStroke",{Color=C.purple,Thickness=1.4},icon)
                         entry={icon=icon,stroke=stroke}
                         r.portraits[player]=entry
+                        H.Bind(icon.MouseButton1Click, function()
+                            if player.Parent == Players then H.OpenPlayerProfile(player) end
+                        end)
                         local token=r.generation
                         task.spawn(function()
                             local ok,thumbnail=pcall(function()
