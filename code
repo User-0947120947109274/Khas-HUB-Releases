@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V223
+    KHASTIFY'S UNIVERSAL HUB V224
 
     NEW:
     - Favorites category
@@ -3189,7 +3189,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v223", 11, C.muted
+    Sidebar, "universal hub v224", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3286,7 +3286,7 @@ H.Bind(HeaderStop.MouseLeave, function()
     H.Tween(HeaderStop, {BackgroundColor3 = C.hover}, 0.15)
 end)
 H.Bind(HeaderStop.MouseButton1Click, function()
-    if H.StopGrab then H.StopGrab() end
+    if H.StopBackpack then H.StopBackpack() end
     if H.StopMosquito then H.StopMosquito() end
     if Spy.active then H.StopSpy() end
 end)
@@ -4946,7 +4946,7 @@ do
     end
 end
 
--- V223 profile actions. These are local-character interactions; whether other
+-- V224 profile actions. These are local-character interactions; whether other
 -- clients see them depends on the game's replication and character setup.
 local HeadsitState = {active = false, token = 0}
 function H.StopHeadsit()
@@ -4968,7 +4968,7 @@ function H.ToggleHeadsit(player)
         H.StopHeadsit()
         if same then return end
     end
-    if H.StopGrab then H.StopGrab() end
+    if H.StopBackpack then H.StopBackpack() end
     local char, target = H.Char(), player and player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -5007,75 +5007,72 @@ function H.ToggleHeadsit(player)
     follow()
 end
 
-local GrabState = {active = false, token = 0}
-function H.StopGrab()
-    local state = GrabState
+
+-- V224 Backpack: follow the selected player's back, facing away.
+local BackpackState = {active = false, token = 0}
+function H.StopBackpack()
+    local state = BackpackState
     state.token += 1
     state.active = false
+    if state.jumpConnection then state.jumpConnection:Disconnect(); state.jumpConnection = nil end
     if state.heartbeat then state.heartbeat:Disconnect(); state.heartbeat = nil end
-    if state.alignPosition then state.alignPosition:Destroy(); state.alignPosition = nil end
-    if state.alignOrientation then state.alignOrientation:Destroy(); state.alignOrientation = nil end
-    if state.attachment then state.attachment:Destroy(); state.attachment = nil end
-    if state.targetAttachment then state.targetAttachment:Destroy(); state.targetAttachment = nil end
-    if state.elbow and state.elbow.Parent then state.elbow.Enabled = state.oldElbowEnabled end
-    if state.lower and state.lower.Parent then
-        state.lower.CanCollide = state.oldCanCollide
-        state.lower.Massless = state.oldMassless
+    if state.humanoid and state.humanoid.Parent then
+        state.humanoid.Sit = false
+        state.humanoid.AutoRotate = state.oldAutoRotate ~= false
+        state.humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
     end
-    state.elbow, state.lower = nil, nil
+    state.humanoid = nil
+    state.target = nil
 end
-function H.ToggleGrab(player)
-    if GrabState.active then
-        local same = GrabState.target == player
-        H.StopGrab()
+
+function H.ToggleBackpack(player)
+    if BackpackState.active then
+        local same = BackpackState.target == player
+        H.StopBackpack()
         if same then return end
     end
     H.StopHeadsit()
     local char, target = H.Char(), player and player.Character
-    local upper = char and char:FindFirstChild("RightUpperArm")
-    local lower = char and char:FindFirstChild("RightLowerArm")
-    local hand = char and char:FindFirstChild("RightHand")
-    local targetRoot = target and (target:FindFirstChild("HumanoidRootPart") or target:FindFirstChild("UpperTorso"))
-    local elbow = upper and upper:FindFirstChild("RightElbow")
-    if not upper or not lower or not hand or not elbow or not targetRoot or player == LP then return end
-    local state = GrabState
-    state.active, state.target, state.lower, state.elbow = true, player, lower, elbow
-    state.oldElbowEnabled = elbow.Enabled
-    state.oldCanCollide, state.oldMassless = lower.CanCollide, lower.Massless
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local targetRoot = target and target:FindFirstChild("HumanoidRootPart")
+    local targetHum = target and target:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or not targetRoot or not targetHum or player == LP then return end
+
+    local state = BackpackState
+    state.active, state.target, state.humanoid = true, player, hum
+    state.oldAutoRotate = hum.AutoRotate
     state.token += 1
     local token = state.token
-    lower.CanCollide, lower.Massless = false, true
-    elbow.Enabled = false -- upper arm remains connected at the shoulder
-    local attachment = Instance.new("Attachment")
-    attachment.Name = "KHASTIFY_GrabArmAttachment"
-    attachment.Parent = lower
-    local targetAttachment = Instance.new("Attachment")
-    targetAttachment.Name = "KHASTIFY_GrabTargetAttachment"
-    targetAttachment.Position = Vector3.new(0, 0, -1.15)
-    targetAttachment.Parent = targetRoot
-    local alignPosition = Instance.new("AlignPosition")
-    alignPosition.Name = "KHASTIFY_GrabPosition"
-    alignPosition.Attachment0, alignPosition.Attachment1 = attachment, targetAttachment
-    alignPosition.RigidityEnabled = false
-    alignPosition.MaxForce = 100000
-    alignPosition.MaxVelocity = 200
-    alignPosition.Responsiveness = 75
-    alignPosition.Parent = lower
-    local alignOrientation = Instance.new("AlignOrientation")
-    alignOrientation.Name = "KHASTIFY_GrabOrientation"
-    alignOrientation.Attachment0, alignOrientation.Attachment1 = attachment, targetAttachment
-    alignOrientation.RigidityEnabled = false
-    alignOrientation.MaxTorque = 100000
-    alignOrientation.Responsiveness = 75
-    alignOrientation.Parent = lower
-    state.attachment, state.targetAttachment = attachment, targetAttachment
-    state.alignPosition, state.alignOrientation = alignPosition, alignOrientation
-    state.heartbeat = Run.Heartbeat:Connect(function()
+    hum.AutoRotate = false
+
+    local function follow()
         if not Alive or not state.active or state.token ~= token
-            or LP.Character ~= char or player.Character ~= target
-            or not upper.Parent or not lower.Parent or not hand.Parent
-            or not targetRoot.Parent then H.StopGrab() end
+            or not root.Parent or not targetRoot.Parent
+            or hum.Health <= 0 or targetHum.Health <= 0
+            or LP.Character ~= char or player.Character ~= target then
+            H.StopBackpack()
+            return
+        end
+        -- Positive local Z is behind the target. Match their facing direction,
+        -- so the wearer is on the back and looks away from the target.
+        root.CFrame = targetRoot.CFrame * CFrame.new(0, 0.25, 1.1)
+        root.AssemblyLinearVelocity = targetRoot.AssemblyLinearVelocity
+        hum.Sit = true
+    end
+
+    state.jumpConnection = UIS.JumpRequest:Connect(function()
+        if state.active and state.token == token then
+            H.StopBackpack()
+            if root.Parent and targetRoot.Parent then
+                root.CFrame = targetRoot.CFrame * CFrame.new(0, 1.2, 3)
+                root.AssemblyLinearVelocity = Vector3.new(0, 20, 0)
+            end
+            hum.Jump = true
+        end
     end)
+    state.heartbeat = Run.Heartbeat:Connect(follow)
+    follow()
 end
 
 function H.OpenPlayerProfile(player)
@@ -5167,7 +5164,7 @@ function H.OpenPlayerProfile(player)
         statLabels[i]=number
     end
 
-    local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito", "Headsit", "Grab"}
+    local labels = {"Spy", "TP", "Highlight", "Add Friend", "Copy Profile Link", "Mosquito", "Headsit", "Backpack"}
     local buttons = {}
     for i, label in ipairs(labels) do
         local col, row = (i-1)%2, math.floor((i-1)/2)
@@ -5217,7 +5214,7 @@ function H.OpenPlayerProfile(player)
         H.ToggleMosquito(player)
     end)
     H.Bind(buttons[7].MouseButton1Click, function() H.ToggleHeadsit(player) end)
-    H.Bind(buttons[8].MouseButton1Click, function() H.ToggleGrab(player) end)
+    H.Bind(buttons[8].MouseButton1Click, function() H.ToggleBackpack(player) end)
     -- Same action-button styling and width as Spy, TP, and Add Friend.
     local inspect = H.Create("TextButton", {
         Name="InspectLarp", Position=UDim2.fromOffset(16,387),
@@ -10816,7 +10813,7 @@ _G.KHASTIFY_HUB_CLEANUP = function()
     GTAActive = false
     H.StopMosquito()
     H.StopHeadsit()
-    H.StopGrab()
+    H.StopBackpack()
     Alive = false
     H.StopCurrentEmote()
     H.StopShakeAh()
