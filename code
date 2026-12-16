@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V227_2
+    KHASTIFY'S UNIVERSAL HUB V227_3
 
     NEW:
     - Favorites category
@@ -3144,7 +3144,7 @@ end
 
 local PopupTopoContexts = {}
 local function AddPopupTopography(panel, maxSegments)
-    return nil -- V227_2: flat, clean popup backgrounds
+    return nil -- V227_3: flat, clean popup backgrounds
     --[[
     local context = {
         Spacing = Topo.Spacing,
@@ -3209,7 +3209,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v227_2", 11, C.muted
+    Sidebar, "universal hub v227_3", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3804,7 +3804,7 @@ function H.AddKeybindButton(card, name, y)
     return button
 end
 
--- V227_2: consistent, theme-aware command switches. No extra top-level locals.
+-- V227_3: consistent, theme-aware command switches. No extra top-level locals.
 H.CommandSwitches = {}
 H.CommandToggleStates = {}
 function H.AddCommandSwitch(card, name, isOn, execute)
@@ -3963,7 +3963,8 @@ function H.AddSlider(
         parent, name, 12, C.muted
     )
 
-    title.Text = string.upper(name ~= "" and name or (key:gsub("(%l)(%u)","%1 %2"))) .. ": " .. tostring(State[key])
+    title.Text = ""
+    title.Visible = false
     title.Position = UDim2.fromOffset(15, top)
     title.Size = UDim2.new(1, -190, 0, 25)
 
@@ -4047,7 +4048,7 @@ function H.AddSlider(
 
         State[key] = value
         input.Text = tostring(value)
-        title.Text = string.upper(name ~= "" and name or (key:gsub("(%l)(%u)","%1 %2"))) .. ": " .. tostring(value)
+        
 
         local percent = (value - minimum) / math.max(maximum - minimum, 1)
 
@@ -4633,45 +4634,89 @@ function H.RadarFeature()
     H.AddCommandSwitch(card,"Radar",function() return State.map==true end,Execute)
     local arrow=H.Create("TextButton",{Position=UDim2.new(1,-207,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local panel=H.Create("Frame",{Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
+    -- V227_3: slider first, shape controls below. No slider caption.
+    local sizeInput=H.Create("TextBox",{
+        Position=UDim2.new(1,-148,0,2),Size=UDim2.fromOffset(67,27),
+        BackgroundColor3=C.bg,Text=tostring(State.mapSize),TextColor3=C.text,
+        Font=Enum.Font.GothamMedium,TextSize=13,ClearTextOnFocus=false,
+        BorderSizePixel=0
+    },panel)
+    H.Corner(sizeInput,6)
+    H.Stroke(sizeInput,C.border)
+    local sizeReset=H.Create("TextButton",{
+        Position=UDim2.new(1,-73,0,2),Size=UDim2.fromOffset(58,27),
+        BackgroundColor3=C.selected,Text="Reset",TextColor3=C.muted,
+        Font=Enum.Font.GothamMedium,TextSize=11,AutoButtonColor=false,
+        BorderSizePixel=0
+    },panel)
+    H.Corner(sizeReset,6)
+    local track=H.Create("Frame",{
+        Position=UDim2.fromOffset(3,44),Size=UDim2.new(1,-6,0,6),
+        BackgroundColor3=C.border,BorderSizePixel=0
+    },panel)
+    H.Corner(track,3)
+    local fill=H.Create("Frame",{
+        Size=UDim2.fromScale(math.clamp((State.mapSize-110)/230,0,1),1),
+        BackgroundColor3=C.purple,BorderSizePixel=0
+    },track)
+    H.Corner(fill,3)
+    local function SetSize(value)
+        value=tonumber(value)
+        if not value then sizeInput.Text=tostring(State.mapSize);return end
+        State.mapSize=math.clamp(math.floor(value+.5),110,340)
+        sizeInput.Text=tostring(State.mapSize)
+        fill.Size=UDim2.fromScale((State.mapSize-110)/230,1)
+        H.RadarAppearance()
+        H.Save()
+    end
+    H.Bind(sizeInput.FocusLost,function() SetSize(sizeInput.Text) end)
+    H.Bind(sizeReset.MouseButton1Click,function() SetSize(190) end)
+    local hit=H.Create("TextButton",{
+        Position=UDim2.fromOffset(0,-12),Size=UDim2.new(1,0,0,30),
+        BackgroundTransparency=1,Text="",AutoButtonColor=false
+    },track)
+    local dragging=false
+    local function UpdateSize(x)
+        SetSize(110+230*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1))
+    end
+    H.Bind(hit.InputBegan,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+            dragging=true;UpdateSize(input.Position.X)
+        end
+    end)
+    H.Bind(UIS.InputChanged,function(input)
+        if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+            UpdateSize(input.Position.X)
+        end
+    end)
+    H.Bind(UIS.InputEnded,function(input)
+        if dragging and (input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch) then
+            dragging=false;H.Save()
+        end
+    end)
     local label=H.Label(panel,"RADAR SHAPE",11,C.muted,true)
-    label.Position=UDim2.fromOffset(2,3)
-    label.Size=UDim2.new(1,-4,0,20)
+    label.Position=UDim2.fromOffset(2,62)
+    label.Size=UDim2.new(1,-4,0,19)
     local shapeButtons={}
     for i,shape in ipairs({"Circle","Rounded Square"}) do
-        local button=H.Create("TextButton",{Position=UDim2.new((i-1)*.5,i==1 and 5 or 3,0,28),Size=UDim2.new(.5,-9,0,30),BackgroundColor3=C.selected,Text=shape,TextColor3=C.text,TextSize=11,Font=Enum.Font.GothamMedium,AutoButtonColor=false},panel)
+        local button=H.Create("TextButton",{
+            Position=UDim2.new((i-1)*.5,i==1 and 5 or 3,0,87),
+            Size=UDim2.new(.5,-9,0,30),BackgroundColor3=C.selected,
+            Text=shape,TextColor3=C.text,TextSize=11,
+            Font=Enum.Font.GothamMedium,AutoButtonColor=false
+        },panel)
         H.Corner(button,7)
         shapeButtons[shape]=button
         H.Bind(button.MouseButton1Click,function()
             State.mapShape=shape=="Circle" and "Circle" or "Square"
             H.RadarAppearance()
-            for k,b in pairs(shapeButtons) do b.BackgroundColor3=((k=="Circle" and State.mapShape=="Circle") or (k=="Rounded Square" and State.mapShape=="Square")) and C.purple or C.selected end
+            for k,b in pairs(shapeButtons) do
+                b.BackgroundColor3=((k=="Circle" and State.mapShape=="Circle") or
+                    (k=="Rounded Square" and State.mapShape=="Square")) and C.purple or C.selected
+            end
             H.Save()
         end)
     end
-    local sizeLabel=H.Label(panel,"SIZE: "..tostring(State.mapSize).." px",11,C.muted,true)
-    sizeLabel.Position=UDim2.fromOffset(2,68)
-    sizeLabel.Size=UDim2.new(1,-4,0,19)
-    local track=H.Create("Frame",{Position=UDim2.new(0,3,0,103),Size=UDim2.new(1,-6,0,6),BackgroundColor3=C.border,BorderSizePixel=0},panel)
-    H.Corner(track,3)
-    local fill=H.Create("Frame",{Size=UDim2.fromScale((State.mapSize-110)/230,1),BackgroundColor3=C.purple,BorderSizePixel=0},track)
-    H.Corner(fill,3)
-    local hit=H.Create("TextButton",{Position=UDim2.fromOffset(0,-12),Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text=""},track)
-    local dragging=false
-    local function UpdateSize(x)
-        State.mapSize=math.floor(110+230*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)+.5)
-        sizeLabel.Text="SIZE: "..State.mapSize.." px"
-        fill.Size=UDim2.fromScale((State.mapSize-110)/230,1)
-        H.RadarAppearance()
-    end
-    H.Bind(hit.InputBegan,function(input)
-        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then dragging=true;UpdateSize(input.Position.X) end
-    end)
-    H.Bind(UIS.InputChanged,function(input)
-        if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then UpdateSize(input.Position.X) end
-    end)
-    H.Bind(UIS.InputEnded,function(input)
-        if dragging and (input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch) then dragging=false;H.Save() end
-    end)
     local expanded=false
     local function SetExpanded(value)
         expanded=value
