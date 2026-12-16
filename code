@@ -1,6 +1,6 @@
 local H = {} -- Namespaced functions reduce top-level Luau registers
 --[[
-    KHASTIFY'S UNIVERSAL HUB V227_4
+    KHASTIFY'S UNIVERSAL HUB V227_5
 
     NEW:
     - Favorites category
@@ -559,6 +559,7 @@ local State = {
     map = false,
     mapShape = "Circle",
     mapSize = 190,
+    radarRange = 250,
     autoExecute = false,
     menuKey = "K",
     uiX = 0.5,
@@ -566,9 +567,9 @@ local State = {
 }
 
 State.vehicleFly = false
-State.map = false
+-- Preserve saved radar state; only the active radar instance starts disabled.
 State.gtaCinematicDistance = math.clamp(tonumber(State.gtaCinematicDistance) or 200, 1, 200)
-local PersistentKeys = {"vehicleFly", "fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "gtaCinematicDistance", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis", "mapShape", "mapSize"}
+local PersistentKeys = {"vehicleFly", "fly", "flyAnim", "noclip", "infiniteJump", "clickTP", "gtaTeleport", "gtaCinematicTP", "gtaCinematicSpy", "gtaCinematicMosquito", "gtaCinematicDistance", "airWalk", "invisible", "headless", "freeze", "fullbright", "charms", "skeleton", "antiInvis", "map", "mapShape", "mapSize", "radarRange"}
 local ESPColors = {charms = Color3.fromRGB(157,91,255), skeleton = Color3.fromRGB(157,91,255)}
 local function ColorToSave(color)
     return {math.floor(color.R*255+0.5),math.floor(color.G*255+0.5),math.floor(color.B*255+0.5)}
@@ -3147,7 +3148,7 @@ end
 
 local PopupTopoContexts = {}
 local function AddPopupTopography(panel, maxSegments)
-    return nil -- V227_4: flat, clean popup backgrounds
+    return nil -- V227_5: flat, clean popup backgrounds
     --[[
     local context = {
         Spacing = Topo.Spacing,
@@ -3212,7 +3213,7 @@ Brand.Position = UDim2.fromOffset(24, 31)
 Brand.Size = UDim2.fromOffset(135, 25)
 
 local Version = H.Label(
-    Sidebar, "universal hub v227_4", 11, C.muted
+    Sidebar, "universal hub v227_5", 11, C.muted
 )
 
 Version.Position = UDim2.fromOffset(24, 57)
@@ -3271,7 +3272,7 @@ end
 
 -- Profile and other popup buttons are sometimes created by separate
 -- constructors. Normalize them after their final styling has been applied.
--- V227_4: no periodic restyling of buttons. It caused visible color flashes
+-- V227_5: no periodic restyling of buttons. It caused visible color flashes
 -- whenever a player profile or accessory card was expanded.
 
 
@@ -3791,7 +3792,7 @@ function H.AddKeybindButton(card, name, y)
     return button
 end
 
--- V227_4: consistent, theme-aware command switches. No extra top-level locals.
+-- V227_5: consistent, theme-aware command switches. No extra top-level locals.
 H.CommandSwitches = {}
 H.CommandToggleStates = {}
 function H.AddCommandSwitch(card, name, isOn, execute)
@@ -4430,7 +4431,7 @@ end
 --==================================================
 -- V226 Radar: no terrain raycasts, no sweep animation, live avatar portraits.
 H.Radar = {running=false, generation=0, portraits={}, decorations={}}
-H.RADAR_RADIUS = 250 -- 250 studs outward from the player, in every direction.
+H.RADAR_RADIUS = math.clamp(tonumber(State.radarRange) or 250, 100, 1000) -- Half-width of visible area.
 
 function H.RadarMask(x,y)
     if State.mapShape=="Circle" then
@@ -4467,6 +4468,7 @@ function H.StopRadar()
     r.generation+=1
     r.running=false
     if r.connection then r.connection:Disconnect();r.connection=nil end
+    if r.wheelConnection then r.wheelConnection:Disconnect();r.wheelConnection=nil end
     if r.gui then r.gui:Destroy();r.gui=nil end
     r.frame=nil
     r.surface=nil
@@ -4591,6 +4593,25 @@ function H.StartRadar()
     H.Create("UICorner",{CornerRadius=UDim.new(1,0)},r.center)
     H.Create("UIStroke",{Color=Color3.new(1,1,1),Thickness=1.2},r.center)
     H.RadarAppearance()
+    -- Mouse wheel zooms the radar world range, never its pixel size.
+    -- Only capture scrolling when the pointer is directly over the radar.
+    r.wheelConnection=UIS.InputChanged:Connect(function(input, gameProcessed)
+        if not r.running or r.generation~=token or not r.frame or not r.frame.Parent then return end
+        if input.UserInputType~=Enum.UserInputType.MouseWheel then return end
+        local mouse=UIS:GetMouseLocation()
+        local pos,sz=r.frame.AbsolutePosition,r.frame.AbsoluteSize
+        if mouse.X<pos.X or mouse.X>pos.X+sz.X
+            or mouse.Y<pos.Y or mouse.Y>pos.Y+sz.Y then return end
+        local steps=input.Position.Z
+        if steps==0 then return end
+        -- Each wheel notch changes the field of view by 15%.
+        local nextRange=math.clamp(math.floor(H.RADAR_RADIUS*(1.15^(-steps))+.5),100,1000)
+        if nextRange~=H.RADAR_RADIUS then
+            H.RADAR_RADIUS=nextRange
+            State.radarRange=nextRange
+            H.Save()
+        end
+    end)
     r.connection=Run.RenderStepped:Connect(function()
         if r.generation~=token or not r.gui or not r.gui.Parent then
             if r.connection then r.connection:Disconnect();r.connection=nil end
@@ -4627,7 +4648,7 @@ function H.RadarFeature()
     H.AddCommandSwitch(card,"Radar",function() return State.map==true end,Execute)
     local arrow=H.Create("TextButton",{Position=UDim2.new(1,-207,0,18),Size=UDim2.fromOffset(25,28),BackgroundTransparency=1,Text="›",TextColor3=C.purple,TextSize=25,Font=Enum.Font.GothamMedium,Rotation=0,AutoButtonColor=false},card)
     local panel=H.Create("Frame",{Position=UDim2.fromOffset(13,69),Size=UDim2.new(1,-26,0,0),BackgroundTransparency=1,Visible=false,ClipsDescendants=true},card)
-    -- V227_4: slider first, shape controls below. No slider caption.
+    -- V227_5: slider first, shape controls below. No slider caption.
     local sizeInput=H.Create("TextBox",{
         Position=UDim2.new(1,-148,0,2),Size=UDim2.fromOffset(67,27),
         BackgroundColor3=C.bg,Text=tostring(State.mapSize),TextColor3=C.text,
@@ -9173,7 +9194,7 @@ H.SettingsGeneral = function()
             false, "GTA VI Cinematic")
     end
 
-    -- V227_4: explicit typed menu-key popup, matching LARP's Add dialog.
+    -- V227_5: explicit typed menu-key popup, matching LARP's Add dialog.
     function H.OpenMenuKeyPopup()
         if H.MenuKeyPopup then H.MenuKeyPopup:Destroy() end
         local overlay=H.Create("Frame",{Size=UDim2.fromScale(1,1),
@@ -11202,6 +11223,7 @@ task.defer(function()
     if State.charms then pcall(H.SetCharms, true) end
     if State.skeleton then pcall(H.SetSkeleton, true) end
     if State.antiInvis then pcall(H.SetAntiInvis, true) end
+    if State.map then pcall(H.StartRadar) end
 end)
 
 --==================================================
